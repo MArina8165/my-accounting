@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>個人資產管理與審計系統</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts: Noto Serif TC -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700;900&display=swap');
+
+        /* 核心美學設定：宋黑體、米底、絕對的直角與黑線 */
+        :root {
+            --bg-color: #F5F2EB;
+            --text-color: #111111;
+            --border-color: #111111;
+        }
+
+        body {
+            font-family: 'Noto Serif TC', serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            line-height: 1.6;
+        }
+
+        * {
+            border-radius: 0 !important; /* 嚴格禁止任何圓角 */
+            box-sizing: border-box;
+        }
+
+        /* 基礎包浩斯風格邊框與陰影 */
+        .bauhaus-border {
+            border: 1px solid var(--border-color);
+            box-shadow: 4px 4px 0px var(--border-color);
+            background-color: var(--bg-color);
+        }
+
+        /* 輸入框風格 */
+        .bauhaus-input {
+            width: 100%;
+            border: 1px solid var(--border-color);
+            background-color: #ffffff;
+            padding: 0.5rem;
+            font-family: 'Noto Serif TC', serif;
+            outline: none;
+            transition: all 0.2s ease-in-out;
+        }
+        .bauhaus-input:focus {
+            box-shadow: 2px 2px 0px var(--border-color);
+        }
+
+        /* 按鈕風格 */
+        .bauhaus-btn {
+            background-color: var(--text-color);
+            color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            padding: 0.5rem 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            display: inline-block;
+            text-align: center;
+        }
+        .bauhaus-btn:hover {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            box-shadow: 3px 3px 0px var(--border-color);
+        }
+        .bauhaus-btn-danger {
+            background-color: transparent;
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+        }
+        .bauhaus-btn-danger:hover {
+            background-color: #d1d5db;
+            box-shadow: 2px 2px 0px var(--border-color);
+        }
+
+        /* KPI 卡片 */
+        .kpi-card {
+            border-right: 1px solid var(--border-color);
+            padding: 1rem;
+        }
+        .kpi-card:last-child {
+            border-right: none;
+        }
+
+        /* 標題裝飾 */
+        .section-title {
+            font-weight: 900;
+            font-size: 1.25rem;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 0.5rem;
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-color); border-left: 1px solid var(--border-color); }
+        ::-webkit-scrollbar-thumb { background: var(--text-color); }
+        
+        /* 隱藏元素用 */
+        .hidden { display: none !important; }
+
+        /* 三欄式審計歷史網格 */
+        .audit-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr auto;
+            gap: 1rem;
+            border-bottom: 1px solid #ccc;
+            padding: 0.75rem 0;
+            align-items: center;
+            font-size: 0.9rem;
+        }
+        .audit-header {
+            font-weight: 700;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen flex flex-col">
+
+    <!-- 頁首與 KPI 儀表板 -->
+    <header class="mb-8">
+        <div class="flex justify-between items-end mb-4 border-b-2 border-black pb-2">
+            <div class="flex items-baseline gap-3">
+                <h1 class="text-3xl font-black tracking-widest">個人資產審計系統</h1>
+                <!-- 新增自動儲存狀態燈號 -->
+                <span id="save-status" class="text-xs font-bold text-green-700 opacity-50 transition-opacity duration-300">
+                    <span class="w-2 h-2 bg-green-600 inline-block mr-1"></span>自動儲存
+                </span>
+            </div>
+            <div class="space-x-2">
+                <button onclick="closeMonth()" class="bauhaus-btn text-sm">月底結清 / 開啟新月</button>
+            </div>
+        </div>
+
+        <div class="bauhaus-border grid grid-cols-2 md:grid-cols-6 mb-6">
+            <div class="kpi-card border-b md:border-b-0 border-black">
+                <div class="text-xs text-gray-600 mb-1">現金帳戶餘額</div>
+                <div class="text-xl font-bold" id="kpi-cash">$0</div>
+            </div>
+            <div class="kpi-card border-b md:border-b-0 border-black">
+                <div class="text-xs text-gray-600 mb-1">銀行主帳戶餘額</div>
+                <div class="text-xl font-bold" id="kpi-bank">$0</div>
+            </div>
+            <div class="kpi-card border-b md:border-b-0 border-black">
+                <div class="text-xs text-gray-600 mb-1">證券帳戶資產</div>
+                <div class="text-xl font-bold" id="kpi-securities">$0</div>
+            </div>
+            <div class="kpi-card border-b md:border-b-0 border-black">
+                <div class="text-xs text-gray-600 mb-1">本月收入累計</div>
+                <div class="text-xl font-bold" id="kpi-monthly-income">$0</div>
+            </div>
+            <div class="kpi-card border-b md:border-b-0 border-black">
+                <div class="text-xs text-gray-600 mb-1">本月支出累計</div>
+                <div class="text-xl font-bold" id="kpi-monthly-expense">$0</div>
+            </div>
+            <div class="kpi-card bg-black text-[#F5F2EB]">
+                <div class="text-xs mb-1 opacity-80">可支配餘額</div>
+                <div class="text-2xl font-black" id="kpi-disposable">$0</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-8 flex-grow">
+        
+        <!-- 左側：表單操作區 -->
+        <section class="lg:col-span-4 flex flex-col gap-8">
+            
+            <!-- 記帳表單 -->
+            <div class="bauhaus-border p-6 bg-white">
+                <h2 class="section-title">新增帳務紀錄</h2>
+                <form id="transaction-form" class="space-y-4">
+                    <div class="flex gap-4 border-b border-black pb-4">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="txType" value="expense" checked class="accent-black" onchange="toggleTxForm()">
+                            <span class="font-bold">支出</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="txType" value="income" class="accent-black" onchange="toggleTxForm()">
+                            <span class="font-bold">收入</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="txType" value="transfer" class="accent-black" onchange="toggleTxForm()">
+                            <span class="font-bold">內部轉帳</span>
+                        </label>
+                    </div>
+
+                    <!-- 收支專用選擇 -->
+                    <div id="regular-tx-fields" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-bold mb-1">影響帳戶</label>
+                            <select id="txAccount" class="bauhaus-input">
+                                <option value="cash">現金帳戶</option>
+                                <option value="bank">銀行主帳戶</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold mb-1">會計科目</label>
+                            <select id="txCategory" class="bauhaus-input"></select>
+                        </div>
+                    </div>
+
+                    <!-- 內部轉帳專用選擇 -->
+                    <div id="transfer-tx-fields" class="space-y-4 hidden">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-bold mb-1">轉出 (貸方)</label>
+                                <select id="transferFrom" class="bauhaus-input">
+                                    <option value="cash">現金帳戶</option>
+                                    <option value="bank">銀行主帳戶</option>
+                                    <option value="securities">證券帳戶</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-bold mb-1">轉入 (借方)</label>
+                                <select id="transferTo" class="bauhaus-input">
+                                    <option value="bank">銀行主帳戶</option>
+                                    <option value="cash">現金帳戶</option>
+                                    <option value="securities">證券帳戶</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 共用欄位 -->
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-bold mb-1">日期</label>
+                            <input type="date" id="txDate" class="bauhaus-input" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold mb-1">金額</label>
+                            <input type="number" id="txAmount" class="bauhaus-input" min="1" required>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold mb-1">備註</label>
+                        <input type="text" id="txNote" class="bauhaus-input" placeholder="選填...">
+                    </div>
+                    
+                    <button type="submit" class="bauhaus-btn w-full">登錄帳務</button>
+                </form>
+            </div>
+
+            <!-- 財務目標與餘額安排 -->
+            <div class="bauhaus-border p-6 bg-white">
+                <h2 class="section-title">財務目標與分配</h2>
+                
+                <!-- 新增目標 -->
+                <form id="goal-form" class="space-y-4 mb-6 pb-6 border-b border-black text-sm">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="col-span-2">
+                            <input type="text" id="goalName" class="bauhaus-input" placeholder="目標名稱 (例：買車基金)" required>
+                        </div>
+                        <div>
+                            <input type="number" id="goalAmount" class="bauhaus-input" placeholder="目標總額" min="1" required>
+                        </div>
+                        <div>
+                            <input type="date" id="goalDate" class="bauhaus-input" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="bauhaus-btn w-full text-xs py-2">新增目標</button>
+                </form>
+
+                <!-- 目標列表與 Quick Allocate -->
+                <div id="goals-container" class="space-y-4 mb-6 max-h-60 overflow-y-auto pr-2">
+                    <!-- 動態載入目標 -->
+                </div>
+
+                <div class="bg-[#F5F2EB] p-4 border border-black">
+                    <h3 class="font-bold mb-2 text-sm">餘額安排 (Quick Allocate)</h3>
+                    <div class="flex gap-2">
+                        <select id="allocateGoal" class="bauhaus-input text-sm flex-1">
+                            <option value="">選擇目標...</option>
+                        </select>
+                        <input type="number" id="allocateAmount" class="bauhaus-input text-sm w-24" placeholder="金額">
+                        <button onclick="allocateFunds()" class="bauhaus-btn text-sm px-2">撥款</button>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 右側：資料視覺化與審計軌跡 -->
+        <section class="lg:col-span-8 flex flex-col gap-8">
+            
+            <!-- 圖表區塊 -->
+            <div class="bauhaus-border p-6 bg-white flex flex-col md:flex-row gap-8 items-center h-72">
+                <div class="w-full md:w-1/3 h-full relative">
+                    <canvas id="expenseChart"></canvas>
+                </div>
+                <div class="w-full md:w-2/3">
+                    <h2 class="section-title border-none">本月支出結構分析</h2>
+                    <p class="text-sm text-gray-700">自動彙整本月份各項費用佔比。每次進行月結清後，圖表將重置以利於新月份分析。</p>
+                    <div id="chart-legend" class="mt-4 grid grid-cols-2 gap-2 text-sm font-bold">
+                        <!-- 圖例動態生成 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 三欄式審計歷史紀錄 -->
+            <div class="bauhaus-border p-6 bg-white flex-grow flex flex-col">
+                <h2 class="section-title">
+                    審計軌跡
+                    <span class="text-xs font-normal text-gray-500">不可逆之記帳紀錄，刪除將觸發會計回滾機制</span>
+                </h2>
+                
+                <div class="audit-grid audit-header text-gray-500 text-sm">
+                    <div>User Input (操作輸入)</div>
+                    <div>System Process (會計分錄)</div>
+                    <div>Output (帳務影響)</div>
+                    <div class="text-center">操作</div>
+                </div>
+
+                <div id="tx-list-container" class="overflow-y-auto flex-grow h-96 pr-2 space-y-2">
+                    <!-- 歷史紀錄動態生成 -->
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- 頁尾與生成報表按鈕 -->
+    <footer class="mt-8 pt-4 border-t-2 border-black flex justify-center">
+        <button onclick="generateReport()" class="bauhaus-btn text-lg px-8 py-3">生成個人會計報表</button>
+    </footer>
+
+    <!-- 報表彈出視窗 -->
+    <div id="reportModal" class="fixed inset-0 bg-black bg-opacity-80 hidden z-50 flex items-center justify-center p-4">
+        <div class="bauhaus-border bg-[#F5F2EB] w-full max-w-3xl p-8 relative max-h-[90vh] flex flex-col">
+            <button onclick="document.getElementById('reportModal').classList.add('hidden')" class="absolute top-4 right-4 text-2xl font-bold hover:text-gray-500">&times;</button>
+            <h2 class="text-2xl font-black mb-4 border-b-2 border-black pb-2">個人財務分析報告</h2>
+            <textarea id="reportContent" class="w-full flex-grow p-4 bg-white border border-black font-mono text-sm outline-none resize-none" readonly></textarea>
+            <div class="mt-4 text-right">
+                <button onclick="copyReport()" class="bauhaus-btn">複製文字</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript 核心業務邏輯 -->
+    <script>
+        // --- 安全防護 ---
+        function sanitize(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                "'": '&#39;',
+                '"': '&quot;'
+            }[tag] || tag));
+        }
+
+        // --- 核心資料狀態 ---
+        let state = {
+            balances: {
+                cash: 0,
+                bank: 0,
+                securities: 0
+            },
+            monthly: {
+                income: 0,
+                expense: 0
+            },
+            goals: [],
+            transactions: [],
+            lastCloseTimestamp: 0 // 用於判斷本月累計的起點
+        };
+
+        // --- 會計科目設定 ---
+        const CATEGORIES = {
+            expense: ['伙食費', '租金', '交通費', '貸款', '醫療', '娛樂交際', '其他費用'],
+            income: ['生活費', '薪資', '利息收入', '其他收入']
+        };
+
+        const ACCOUNT_NAMES = {
+            cash: '現金帳戶',
+            bank: '銀行主帳戶',
+            securities: '證券帳戶'
+        };
+
+        // 視覺圖表顏色配置 (配合米底宋黑體美學，使用沉穩色系)
+        const CHART_COLORS = ['#111111', '#4b5563', '#9ca3af', '#6b7280', '#374151', '#1f2937', '#e5e7eb'];
+        let expenseChartInstance = null;
+
+        // --- 初始化 ---
+        window.onload = () => {
+            document.getElementById('txDate').valueAsDate = new Date();
+            loadState();
+            toggleTxForm();
+            renderAll();
+        };
+
+        // --- LocalStorage 管理 ---
+        function loadState() {
+            const saved = localStorage.getItem('minimalistAccountingState');
+            if (saved) {
+                state = JSON.parse(saved);
+                // 確保舊資料升級時有 lastCloseTimestamp
+                if(state.lastCloseTimestamp === undefined) state.lastCloseTimestamp = 0;
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem('minimalistAccountingState', JSON.stringify(state));
+            
+            // 觸發儲存成功視覺回饋
+            const status = document.getElementById('save-status');
+            if(status) {
+                status.classList.remove('opacity-50');
+                clearTimeout(window.saveTimer);
+                window.saveTimer = setTimeout(() => status.classList.add('opacity-50'), 1500);
+            }
+        }
+
+        // --- 表單與 UI 互動 ---
+        function toggleTxForm() {
+            const type = document.querySelector('input[name="txType"]:checked').value;
+            const regFields = document.getElementById('regular-tx-fields');
+            const transFields = document.getElementById('transfer-tx-fields');
+            const categorySelect = document.getElementById('txCategory');
+
+            if (type === 'transfer') {
+                regFields.classList.add('hidden');
+                transFields.classList.remove('hidden');
+            } else {
+                regFields.classList.remove('hidden');
+                transFields.classList.add('hidden');
+                
+                // 動態載入科目
+                categorySelect.innerHTML = CATEGORIES[type].map(cat => `<option value="${cat}">${cat}</option>`).join('');
+            }
+        }
+
+        // --- 記帳業務邏輯 ---
+        document.getElementById('transaction-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const type = document.querySelector('input[name="txType"]:checked').value;
+            const amount = parseFloat(document.getElementById('txAmount').value);
+            const date = document.getElementById('txDate').value;
+            const note = document.getElementById('txNote').value;
+            const timestamp = new Date().getTime(); // 作為唯一ID與時間標記
+
+            let tx = { id: timestamp, timestamp, date, type, amount, note };
+
+            if (type === 'income') {
+                const acc = document.getElementById('txAccount').value;
+                const cat = document.getElementById('txCategory').value;
+                tx = { ...tx, account: acc, category: cat };
+                
+                state.balances[acc] += amount;
+                state.monthly.income += amount;
+                
+                tx.process = `借：${ACCOUNT_NAMES[acc]}<br>貸：${cat} (收入)`;
+                tx.output = `${ACCOUNT_NAMES[acc]} +$${amount}`;
+                tx.inputDesc = `${date} | $${amount} | 收入 | ${cat}`;
+            } 
+            else if (type === 'expense') {
+                const acc = document.getElementById('txAccount').value;
+                const cat = document.getElementById('txCategory').value;
+                
+                if(state.balances[acc] < amount) {
+                    alert('警告：該帳戶餘額不足以支付此筆支出，但系統將允許赤字記錄以反映真實負債。');
+                }
+
+                tx = { ...tx, account: acc, category: cat };
+                
+                state.balances[acc] -= amount;
+                state.monthly.expense += amount;
+
+                tx.process = `借：${cat} (費用)<br>貸：${ACCOUNT_NAMES[acc]}`;
+                tx.output = `${ACCOUNT_NAMES[acc]} -$${amount}`;
+                tx.inputDesc = `${date} | $${amount} | 支出 | ${cat}`;
+            } 
+            else if (type === 'transfer') {
+                const from = document.getElementById('transferFrom').value;
+                const to = document.getElementById('transferTo').value;
+                
+                if (from === to) {
+                    alert('轉出與轉入帳戶不能相同！');
+                    return;
+                }
+
+                tx = { ...tx, from, to };
+                
+                state.balances[from] -= amount;
+                state.balances[to] += amount;
+
+                tx.process = `借：${ACCOUNT_NAMES[to]}<br>貸：${ACCOUNT_NAMES[from]}`;
+                tx.output = `${ACCOUNT_NAMES[from]} -$${amount}<br>${ACCOUNT_NAMES[to]} +$${amount}`;
+                tx.inputDesc = `${date} | $${amount} | 轉帳`;
+            }
+
+            // 新增至歷史紀錄，最新的在最前
+            state.transactions.unshift(tx);
+            saveState();
+            
+            // 重置表單
+            document.getElementById('txAmount').value = '';
+            document.getElementById('txNote').value = '';
+            
+            renderAll();
+        });
+
+        // --- 刪除紀錄 (會計回滾) ---
+        function deleteTransaction(id) {
+            if(!confirm('確認刪除此筆審計紀錄？這將觸發會計餘額回滾。')) return;
+
+            const index = state.transactions.findIndex(t => t.id === id);
+            if(index === -1) return;
+
+            const tx = state.transactions[index];
+
+            // 執行餘額回滾
+            if(tx.type === 'income') {
+                state.balances[tx.account] -= tx.amount;
+                // 若該紀錄是在上次結清「之後」發生的，才回滾本月累計
+                if(tx.timestamp >= state.lastCloseTimestamp) state.monthly.income -= tx.amount;
+            } 
+            else if (tx.type === 'expense') {
+                state.balances[tx.account] += tx.amount;
+                if(tx.timestamp >= state.lastCloseTimestamp) state.monthly.expense -= tx.amount;
+            } 
+            else if (tx.type === 'transfer') {
+                state.balances[tx.from] += tx.amount;
+                state.balances[tx.to] -= tx.amount;
+            }
+
+            // 從陣列中移除
+            state.transactions.splice(index, 1);
+            saveState();
+            renderAll();
+        }
+
+        // --- 財務目標業務邏輯 ---
+        document.getElementById('goal-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const name = document.getElementById('goalName').value;
+            const target = parseFloat(document.getElementById('goalAmount').value);
+            const deadline = document.getElementById('goalDate').value;
+
+            state.goals.push({
+                id: Date.now(),
+                name,
+                target,
+                saved: 0,
+                deadline
+            });
+
+            saveState();
+            this.reset();
+            renderAll();
+        });
+
+        function deleteGoal(id) {
+            if(!confirm('確定刪除此目標？已儲蓄的額度將自動釋回「可支配餘額」。')) return;
+            
+            const goal = state.goals.find(g => g.id === id);
+            if(goal && goal.saved > 0) {
+                // 實作反向沖銷機制，維持審計軌跡
+                state.transactions.unshift({
+                    id: Date.now(),
+                    timestamp: Date.now(),
+                    date: new Date().toISOString().split('T')[0],
+                    type: 'allocate_reverse',
+                    amount: goal.saved,
+                    process: `目標撤銷轉回<br>原專案：${sanitize(goal.name)}`,
+                    output: `可支配餘額 +$${goal.saved}<br>${sanitize(goal.name)} 撤銷`,
+                    inputDesc: `系統沖銷 | $${goal.saved} | 目標撤銷`
+                });
+            }
+
+            state.goals = state.goals.filter(g => g.id !== id);
+            saveState();
+            renderAll();
+        }
+
+        function allocateFunds() {
+            const goalId = parseInt(document.getElementById('allocateGoal').value);
+            const amount = parseFloat(document.getElementById('allocateAmount').value);
+            
+            if(!goalId || isNaN(amount) || amount <= 0) return alert('請選擇目標並輸入正確金額。');
+
+            const goal = state.goals.find(g => g.id === goalId);
+            
+            // 計算可支配餘額
+            const totalSaved = state.goals.reduce((sum, g) => sum + g.saved, 0);
+            const disposable = state.balances.cash + state.balances.bank - totalSaved;
+
+            if(amount > disposable) {
+                return alert(`撥款失敗！可支配餘額不足 (剩餘: $${disposable})`);
+            }
+
+            if(goal.saved + amount > goal.target) {
+                return alert('撥款金額超過目標總額，請調整！');
+            }
+
+            goal.saved += amount;
+            
+            // 加入一筆系統標記的審計軌跡 (內部標記，不動資產餘額)
+            state.transactions.unshift({
+                id: Date.now(),
+                timestamp: Date.now(),
+                date: new Date().toISOString().split('T')[0],
+                type: 'allocate',
+                amount: amount,
+                process: `目標儲蓄提撥<br>指定專案：${sanitize(goal.name)}`,
+                output: `可支配餘額 -$${amount}<br>${sanitize(goal.name)}進度 +$${amount}`,
+                inputDesc: `系統撥款 | $${amount} | 目標儲蓄`
+            });
+
+            document.getElementById('allocateAmount').value = '';
+            saveState();
+            renderAll();
+        }
+
+        // --- 月底結清機制 ---
+        function closeMonth() {
+            if(!confirm('確定要執行月底結清嗎？\n\n這會將「本月收入」與「本月支出」歸零以開啟新月計算，但您的帳戶資產餘額與歷史紀錄將完整保留。')) return;
+            
+            state.monthly.income = 0;
+            state.monthly.expense = 0;
+            state.lastCloseTimestamp = Date.now();
+            saveState();
+            renderAll();
+            alert('已成功結清，開啟新的一月！');
+        }
+
+        // --- 畫面渲染總成 ---
+        function renderAll() {
+            renderKPIs();
+            renderHistory();
+            renderGoals();
+            renderChart();
+        }
+
+        function renderKPIs() {
+            document.getElementById('kpi-cash').innerText = `$${state.balances.cash.toLocaleString()}`;
+            document.getElementById('kpi-bank').innerText = `$${state.balances.bank.toLocaleString()}`;
+            document.getElementById('kpi-securities').innerText = `$${state.balances.securities.toLocaleString()}`;
+            document.getElementById('kpi-monthly-income').innerText = `$${state.monthly.income.toLocaleString()}`;
+            document.getElementById('kpi-monthly-expense').innerText = `$${state.monthly.expense.toLocaleString()}`;
+
+            // 計算可支配餘額 (現金 + 銀行 - 已分配目標總和)
+            const totalSaved = state.goals.reduce((sum, g) => sum + g.saved, 0);
+            const disposable = state.balances.cash + state.balances.bank - totalSaved;
+            document.getElementById('kpi-disposable').innerText = `$${disposable.toLocaleString()}`;
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('tx-list-container');
+            container.innerHTML = state.transactions.map(tx => `
+                <div class="audit-grid bg-gray-50 border border-gray-200 px-2 group hover:bg-gray-100 transition-colors">
+                    <div>
+                        <div class="font-bold">${tx.inputDesc}</div>
+                        ${tx.note ? `<div class="text-xs text-gray-500 italic mt-1">${sanitize(tx.note)}</div>` : ''}
+                    </div>
+                    <div class="text-gray-700 font-mono text-xs border-l border-gray-300 pl-2">
+                        ${tx.process}
+                    </div>
+                    <div class="font-bold text-xs border-l border-gray-300 pl-2 ${tx.type === 'expense' ? 'text-gray-600' : ''}">
+                        ${tx.output}
+                    </div>
+                    <div class="text-right">
+                        ${(tx.type !== 'allocate' && tx.type !== 'allocate_reverse') ? `<button onclick="deleteTransaction(${tx.id})" class="bauhaus-btn-danger text-xs px-2 py-1 opacity-0 group-hover:opacity-100 transition-opacity">刪除</button>` : ''}
+                    </div>
+                </div>
+            `).join('') || '<div class="text-center text-gray-500 py-4">尚無審計軌跡</div>';
+        }
+
+        function renderGoals() {
+            const container = document.getElementById('goals-container');
+            const select = document.getElementById('allocateGoal');
+            
+            select.innerHTML = '<option value="">選擇目標...</option>' + state.goals.map(g => `<option value="${g.id}">${sanitize(g.name)}</option>`).join('');
+
+            const now = new Date();
+
+            container.innerHTML = state.goals.map(g => {
+                const percent = Math.min(100, Math.round((g.saved / g.target) * 100));
+                
+                // 智慧試算：每月應存
+                const dDate = new Date(g.deadline);
+                let monthsLeft = (dDate.getFullYear() - now.getFullYear()) * 12 + (dDate.getMonth() - now.getMonth());
+                if (monthsLeft <= 0) monthsLeft = 1; // 至少算1個月避免除以零
+                const remaining = g.target - g.saved;
+                const reqPerMonth = remaining > 0 ? Math.ceil(remaining / monthsLeft) : 0;
+
+                return `
+                <div class="border border-black p-3 bg-white relative group">
+                    <!-- 優化刪除按鈕，懸浮時顯示 -->
+                    <button onclick="deleteGoal(${g.id})" class="absolute top-2 right-2 text-xs text-gray-500 hover:text-red-600 font-bold opacity-0 group-hover:opacity-100 transition-opacity bg-white border border-gray-300 px-2 py-1 shadow-sm">刪除</button>
+                    <div class="flex justify-between items-end mb-2 pt-2">
+                        <span class="font-bold text-sm">${sanitize(g.name)}</span>
+                        <span class="text-xs text-gray-600">期限: ${g.deadline}</span>
+                    </div>
+                    <!-- 進度條 -->
+                    <div class="w-full h-3 border border-black bg-gray-100 mb-2">
+                        <div class="h-full bg-black transition-all duration-500" style="width: ${percent}%"></div>
+                    </div>
+                    <div class="flex justify-between text-xs font-bold mb-2">
+                        <span>$${g.saved.toLocaleString()} / $${g.target.toLocaleString()}</span>
+                        <span>${percent}%</span>
+                    </div>
+                    <div class="text-xs bg-[#F5F2EB] p-2 border border-gray-300">
+                        【智慧試算】距到期約 ${monthsLeft} 個月，每月平均需存入: <strong>$${reqPerMonth.toLocaleString()}</strong>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function renderChart() {
+            // 抓取自上次結算日後的支出資料
+            const currentExpenses = state.transactions.filter(t => t.type === 'expense' && t.timestamp >= state.lastCloseTimestamp);
+            
+            const expData = {};
+            CATEGORIES.expense.forEach(c => expData[c] = 0);
+            
+            let total = 0;
+            currentExpenses.forEach(t => {
+                expData[t.category] += t.amount;
+                total += t.amount;
+            });
+
+            const labels = Object.keys(expData).filter(k => expData[k] > 0);
+            const data = labels.map(k => expData[k]);
+
+            // 繪製圖例文字
+            const legendContainer = document.getElementById('chart-legend');
+            if (total === 0) {
+                legendContainer.innerHTML = '<div class="col-span-2 text-gray-500 font-normal">本月尚無支出紀錄</div>';
+            } else {
+                legendContainer.innerHTML = labels.map((l, i) => `
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3" style="background-color: ${CHART_COLORS[i % CHART_COLORS.length]}"></div>
+                        <span>${l}: ${Math.round((expData[l]/total)*100)}%</span>
+                    </div>
+                `).join('');
+            }
+
+            const ctx = document.getElementById('expenseChart').getContext('2d');
+            
+            if (expenseChartInstance) {
+                expenseChartInstance.destroy();
+            }
+
+            expenseChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data.length > 0 ? data : [1],
+                        backgroundColor: data.length > 0 ? CHART_COLORS : ['#e5e7eb'],
+                        borderWidth: 1,
+                        borderColor: '#111111'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    if(data.length === 0) return ' 無資料';
+                                    return ` $${context.raw.toLocaleString()}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- 生成財務報告 ---
+        function generateReport() {
+            // 1. 計算損益表細項 (僅計算本月/結清後)
+            const curTxs = state.transactions.filter(t => t.timestamp >= state.lastCloseTimestamp);
+            
+            let incomeTxs = curTxs.filter(t => t.type === 'income');
+            let expenseTxs = curTxs.filter(t => t.type === 'expense');
+
+            let incomeHtml = '';
+            CATEGORIES.income.forEach(cat => {
+                let sum = incomeTxs.filter(t => t.category === cat).reduce((acc, t) => acc + t.amount, 0);
+                if (sum > 0) incomeHtml += `${cat.padEnd(10, '　')} $${sum.toLocaleString()}\n`;
+            });
+            if (!incomeHtml) incomeHtml = '無收入紀錄\n';
+
+            let expenseHtml = '';
+            CATEGORIES.expense.forEach(cat => {
+                let sum = expenseTxs.filter(t => t.category === cat).reduce((acc, t) => acc + t.amount, 0);
+                if (sum > 0) expenseHtml += `${cat.padEnd(10, '　')} $${sum.toLocaleString()}\n`;
+            });
+            if (!expenseHtml) expenseHtml = '無費損紀錄\n';
+
+            const netProfit = state.monthly.income - state.monthly.expense;
+
+            // 2. 資產負債表重分類與計算
+            let actualCash = Math.max(0, state.balances.cash);
+            let actualBank = Math.max(0, state.balances.bank);
+            let actualSecurities = Math.max(0, state.balances.securities);
+            
+            let overdraftCash = Math.abs(Math.min(0, state.balances.cash));
+            let overdraftBank = Math.abs(Math.min(0, state.balances.bank));
+            
+            const totalAssets = actualCash + actualBank + actualSecurities;
+            const currentLiabilities = overdraftCash + overdraftBank;
+            
+            // 業主權益 = 總資產 - 總負債 (恆等式)
+            const totalEquity = totalAssets - currentLiabilities;
+            // 拆分出期初保留盈餘與本期淨利
+            const openingEquity = totalEquity - netProfit;
+
+            const reportStr = `## 綜合損益表（本月份累計現況）
+
+【營業收益】
+${incomeHtml}
+收益總計： $${state.monthly.income.toLocaleString()}
+
+【營業費損】
+${expenseHtml}
+費損總計： $${state.monthly.expense.toLocaleString()}
+
+本期損益小結：
+收益 $${state.monthly.income.toLocaleString()} - 費損 $${state.monthly.expense.toLocaleString()} = 本月淨利 $${netProfit.toLocaleString()}
+
+=======================================
+
+## 資產負債表（截至目前現況累積）
+
+【流動資產】
+現金帳戶：     $${actualCash.toLocaleString()}
+銀行主帳戶：   $${actualBank.toLocaleString()}
+
+【非流動資產】
+證券帳戶資產： $${actualSecurities.toLocaleString()}
+
+資產總計（Total Assets）： $${totalAssets.toLocaleString()}
+
+---------------------------------------
+
+【流動負債】 (帳戶透支重分類)
+現金透支：     $${overdraftCash.toLocaleString()}
+銀行透支：     $${overdraftBank.toLocaleString()}
+負債總計（Total Liabilities）： $${currentLiabilities.toLocaleString()}
+
+【業主權益】
+期初保留盈餘： $${openingEquity.toLocaleString()}
+本月淨利結轉： $${netProfit.toLocaleString()}
+權益總計（Total Equity）： $${totalEquity.toLocaleString()}
+
+負債及權益總計（L + E）： $${(currentLiabilities + totalEquity).toLocaleString()}
+
+=======================================
+報告產出時間：${new Date().toLocaleString('zh-TW')}
+`;
+
+            document.getElementById('reportContent').value = reportStr;
+            document.getElementById('reportModal').classList.remove('hidden');
+        }
+
+        function copyReport() {
+            const content = document.getElementById('reportContent');
+            content.select();
+            document.execCommand('copy');
+            alert('報表內容已複製到剪貼簿！');
+        }
+
+    </script>
+</body>
+</html>
